@@ -97,6 +97,9 @@ public final class MultiCore {
         // GameTests check that splits happen on small test worlds, where one thread is often faster.
         com.multicore.core.RegionGovernor.setEnabled(MultiCoreConfig.REGION_ONLY_WHEN_FASTER.get()
                 && System.getProperty("neoforge.enabledGameTestNamespaces") == null);
+        // GameTest worlds have no players and run slow: every far belt would be slowed and break the Create tests.
+        com.multicore.core.LagShield.configure(MultiCoreConfig.LAG_SHIELD.get() && System.getProperty("neoforge.enabledGameTestNamespaces") == null, MultiCoreConfig.LAG_SHIELD_TARGET_MS.get(),
+                MultiCoreConfig.LAG_SHIELD_MAX_SKIP.get(), MultiCoreConfig.LAG_SHIELD_NEAR_RADIUS.get(), MultiCoreConfig.LAG_SHIELD_THROTTLED.get());
         CrossDimension.setDeferWrites(MultiCoreConfig.DEFER_CROSS_DIMENSION_WRITES.get());
         CrossLevel.setLogging(MultiCoreConfig.LOG_CROSS_DIMENSION_ACCESS.get());
         // The GameTest server keeps auto-adjust off: its tests check where each dimension ticks. Its own tests turn it on.

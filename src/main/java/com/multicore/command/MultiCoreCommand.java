@@ -156,7 +156,19 @@ public final class MultiCoreCommand {
         line(src, "World pauses: ", String.format(Locale.ROOT, "%d (%.1f ms waiting in all, %d timeouts)",
                 Stats.WORLD_PAUSES.sum(), Stats.WORLD_PAUSE_WAIT_NANOS.sum() / 1e6, Stats.WORLD_PAUSE_TIMEOUTS.sum()), ChatFormatting.GRAY);
         line(src, "Players on dimension threads: ", com.multicore.core.PlayerThreads.enabled() ? String.format(Locale.ROOT,
-                "%d player ticks, %d packets", Stats.PLAYER_TICKS_MOVED.sum(), Stats.PLAYER_PACKETS_MOVED.sum()) : "off", ChatFormatting.GRAY);
+                "%d player ticks, %d packets (%d kept behind earlier world packets)", Stats.PLAYER_TICKS_MOVED.sum(),
+                Stats.PLAYER_PACKETS_MOVED.sum(), Stats.PLAYER_PACKETS_ORDERED.sum()) : "off", ChatFormatting.GRAY);
+        if (com.multicore.core.LagShield.enabled()) {
+            StringBuilder shield = new StringBuilder();
+            for (net.minecraft.server.level.ServerLevel l : src.getServer().getAllLevels()) {
+                int every = com.multicore.core.LagShield.slowdown(l);
+                if (every > 1) shield.append(l.dimension().location()).append(" 1/").append(every).append("  ");
+            }
+            line(src, "Lag shield: ", (shield.length() == 0 ? "idle (every world under its target)" : "far belts/chutes/funnels slowed in " + shield)
+                    + String.format(Locale.ROOT, ", %d ticks skipped", Stats.LAG_SHIELD_SKIPS.sum()), ChatFormatting.GRAY);
+        } else {
+            line(src, "Lag shield: ", "off", ChatFormatting.GRAY);
+        }
         // Everything else in the server's tick (player packets and movement, commands, mods' server-tick work, autosave)
         // is vanilla's main-thread work: what is left of the tick after the parts MultiCore measures.
         double measured = Stats.avgPreMs + Stats.avgWaitMs + Stats.avgDeferredMs + Stats.avgSerialLevelsMs + Stats.avgPostMs;

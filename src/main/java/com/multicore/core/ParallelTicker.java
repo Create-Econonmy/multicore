@@ -129,6 +129,7 @@ public final class ParallelTicker {
         if (msg != null) {
             MultiCore.LOGGER.info("[MultiCore] auto-adjust: {}", msg);
         }
+        LagShield.endTick(server, this.lastTickNanos());
         String scaled = RegionScaler.get().endTick();
         if (scaled != null) {
             MultiCore.LOGGER.info("[MultiCore] region threads: {}", scaled);

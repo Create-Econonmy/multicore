@@ -106,6 +106,85 @@ final class CreateScenarios {
         helper.assertTrue(ParallelTicker.get().isActive(), "MultiCore switched itself off: " + ParallelTicker.get().disabledReason());
     }
 
+    // ---- mechanical arm ----
+
+    /**
+     * A mechanical arm on a creative motor moves items from one depot to another, next to a simulated player. The arm's
+     * swing is drawn by the client from the arm's data packets: each move must reach the player's client while it starts
+     * (phase MOVE_TO_INPUT or MOVE_TO_OUTPUT with MovementProgress under 0.5), or the arm jumps instead of swinging.
+     * Records what the server sends the player for the arm (reported 2026-11-30: arms have no animation).
+     */
+    static void armSwingReachesThePlayer(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos o = helper.absolutePos(BlockPos.ZERO);
+        int x = o.getX() + 41000, y = 150, z = o.getZ() + 9000;
+        force(level, x, z, true);
+        for (int dx = -4; dx <= 4; dx++) for (int dz = -4; dz <= 4; dz++) level.setBlock(new BlockPos(x + dx, y - 1, z + dz), Blocks.STONE.defaultBlockState(), 3);
+        BlockPos motor = new BlockPos(x, y, z), armPos = motor.above(), in = new BlockPos(x + 2, y + 1, z), out = new BlockPos(x - 2, y + 1, z);
+        level.setBlock(in.below(), Blocks.STONE.defaultBlockState(), 3);
+        level.setBlock(out.below(), Blocks.STONE.defaultBlockState(), 3);
+        level.setBlock(motor, with(block("create:creative_motor").defaultBlockState(), BlockStateProperties.FACING, Direction.UP), 3);
+        level.setBlock(in, block("create:depot").defaultBlockState(), 3);
+        level.setBlock(out, block("create:depot").defaultBlockState(), 3);
+        level.setBlock(armPos, block("create:mechanical_arm").defaultBlockState(), 3);
+        var arm = (com.simibubi.create.content.kinetics.mechanicalArm.ArmBlockEntity) level.getBlockEntity(armPos);
+        var take = com.simibubi.create.content.kinetics.mechanicalArm.ArmInteractionPoint.create(level, in, level.getBlockState(in));
+        var give = com.simibubi.create.content.kinetics.mechanicalArm.ArmInteractionPoint.create(level, out, level.getBlockState(out));
+        take.cycleMode();
+        net.minecraft.nbt.ListTag points = new net.minecraft.nbt.ListTag();
+        points.add(take.serialize(armPos));
+        points.add(give.serialize(armPos));
+        CompoundTag armTag = arm.saveWithoutMetadata(level.registryAccess());
+        armTag.put("InteractionPoints", points);
+        arm.loadWithComponents(armTag, level.registryAccess());
+
+        net.minecraft.server.level.ServerPlayer player = PlayerTests.join(level, "mcrtarm", new BlockPos(x, y - 1, z + 3));
+        java.util.Queue<CompoundTag> seen = new java.util.concurrent.ConcurrentLinkedQueue<>();
+        AtomicInteger blockUpdates = new AtomicInteger();
+        player.connection.getConnection().channel().pipeline().addFirst("multicore-test-capture", new io.netty.channel.ChannelOutboundHandlerAdapter() {
+            @Override
+            public void write(io.netty.channel.ChannelHandlerContext ctx, Object msg, io.netty.channel.ChannelPromise promise) {
+                List<Object> all = new ArrayList<>();
+                if (msg instanceof net.minecraft.network.protocol.BundlePacket<?> bundle) bundle.subPackets().forEach(all::add);
+                else all.add(msg);
+                for (Object m : all) {
+                    if (m instanceof net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket p && p.getPos().equals(armPos)) seen.add(p.getTag());
+                    if (m instanceof net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket p && p.getPos().equals(armPos)) blockUpdates.incrementAndGet();
+                }
+                promise.setSuccess();
+            }
+        });
+        AtomicInteger moved = new AtomicInteger();
+        helper.onEachTick(() -> {
+            // Acknowledge chunk batches like a client, so the server keeps sending chunks and block updates.
+            player.connection.handleChunkBatchReceived(new net.minecraft.network.protocol.game.ServerboundChunkBatchReceivedPacket(64.0F));
+            var handler = level.getCapability(net.neoforged.neoforge.capabilities.Capabilities.ItemHandler.BLOCK, in, null);
+            if (handler != null && handler.getStackInSlot(0).isEmpty()) handler.insertItem(0, new ItemStack(Items.IRON_INGOT), false);
+            var target = level.getCapability(net.neoforged.neoforge.capabilities.Capabilities.ItemHandler.BLOCK, out, null);
+            if (target != null && !target.getStackInSlot(0).isEmpty()) {
+                moved.addAndGet(target.getStackInSlot(0).getCount());
+                target.extractItem(0, 64, false);
+            }
+        });
+        helper.succeedWhen(() -> {
+            helper.assertTrue(moved.get() >= 4, "the arm moved " + moved.get() + " items so far (" + seen.size() + " arm packets, speed " + arm.getSpeed()
+                    + ", input " + level.getCapability(net.neoforged.neoforge.capabilities.Capabilities.ItemHandler.BLOCK, in, null)
+                    + ", arm " + arm.saveWithoutMetadata(level.registryAccess()) + ", motor " + level.getBlockEntity(motor) + ")");
+            int starts = 0;
+            StringBuilder trace = new StringBuilder();
+            for (CompoundTag t : seen) {
+                String phase = t.getString("Phase");
+                float progress = t.getFloat("MovementProgress");
+                trace.append(phase).append(String.format(" %.2f", progress)).append("; ");
+                if ((phase.equals("MOVE_TO_INPUT") || phase.equals("MOVE_TO_OUTPUT")) && progress < 0.5F) starts++;
+            }
+            helper.assertTrue(starts >= 6, "the player saw only " + starts + " arm swings start for " + moved.get()
+                    + " items moved (" + seen.size() + " arm packets, " + blockUpdates.get() + " block updates): " + trace);
+            PlayerTests.leave(player);
+            force(level, x, z, false);
+        });
+    }
+
     // ---- logistics ----
 
     /**

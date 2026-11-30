@@ -48,6 +48,11 @@ public final class MultiCoreConfig {
     public static final ModConfigSpec.ConfigValue<List<? extends String>> LOCKED_LISTENERS;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> REGION_SAFE_LISTENERS;
     public static final ModConfigSpec.BooleanValue MAP_ENABLED;
+    public static final ModConfigSpec.BooleanValue LAG_SHIELD;
+    public static final ModConfigSpec.IntValue LAG_SHIELD_TARGET_MS;
+    public static final ModConfigSpec.IntValue LAG_SHIELD_MAX_SKIP;
+    public static final ModConfigSpec.IntValue LAG_SHIELD_NEAR_RADIUS;
+    public static final ModConfigSpec.ConfigValue<List<? extends String>> LAG_SHIELD_THROTTLED;
     public static final ModConfigSpec.ConfigValue<String> MAP_BIND;
     public static final ModConfigSpec.IntValue MAP_PORT;
     public static final ModConfigSpec.ConfigValue<List<? extends String>> MAP_ALLOWED;
@@ -238,6 +243,24 @@ public final class MultiCoreConfig {
                         "create:LivingBreatheEvent",
                         "citadel:EntityTickEvent$Post"
                 ), () -> "", o -> o instanceof String);
+        b.pop();
+
+        b.push("lagShield");
+        LAG_SHIELD = b.comment(
+                        "When a world stays slower than targetMs per tick even with its threads (one big factory), the block entities",
+                        "listed in throttled that are farther than nearRadius blocks from every player in that world tick only every",
+                        "2nd, 3rd... tick (up to maxSkip), so players, mobs and machines near players keep the time. Far away, items",
+                        "just move slower until the world is fast again. Nothing is lost: a skipped block entity does not run that tick.")
+                .define("enabled", true);
+        LAG_SHIELD_TARGET_MS = b.comment("Tick time (ms) of a world above which the shield starts (50 = 20 TPS).")
+                .defineInRange("targetMs", 45, 5, 1000);
+        LAG_SHIELD_MAX_SKIP = b.comment("Slowest rate: far throttled block entities tick at least once every this many ticks.")
+                .defineInRange("maxSkip", 4, 1, 20);
+        LAG_SHIELD_NEAR_RADIUS = b.comment("Block entities within this many blocks (horizontally) of a player are never slowed.")
+                .defineInRange("nearRadius", 48, 0, 512);
+        LAG_SHIELD_THROTTLED = b.comment("Block entity types that may be slowed, by id; * matches anything (toms_storage:*).")
+                .defineListAllowEmpty("throttled", List.of("create:belt", "create:chute", "create:smart_chute", "create:funnel",
+                        "create:andesite_tunnel", "create:brass_tunnel", "toms_storage:*"), () -> "", o -> o instanceof String);
         b.pop();
 
         b.push("map");

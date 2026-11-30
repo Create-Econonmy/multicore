@@ -3,6 +3,7 @@ package com.multicore.mixin.core;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.multicore.core.ContentPolicy;
+import com.multicore.core.LagShield;
 import com.multicore.core.LockSource;
 import com.multicore.core.ModLock;
 import com.multicore.core.WorldPause;
@@ -21,6 +22,9 @@ public abstract class BoundTickingBlockEntityMixin {
             target = "Lnet/minecraft/world/level/block/entity/BlockEntityTicker;tick(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/block/entity/BlockEntity;)V"))
     private void multicore$lockBlockEntityTick(BlockEntityTicker<BlockEntity> ticker, Level level, BlockPos pos, BlockState state,
                                                BlockEntity blockEntity, Operation<Void> original) {
+        if (LagShield.skip(level, pos, blockEntity.getType())) {
+            return;
+        }
         WorldPause.beginItem();
         try {
             LockSource lock = ContentPolicy.lockFor(blockEntity.getType());

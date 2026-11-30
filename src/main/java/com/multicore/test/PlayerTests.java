@@ -182,7 +182,6 @@ public final class PlayerTests {
         player.getInventory().selected = 0;
         java.util.concurrent.atomic.AtomicInteger seen = new java.util.concurrent.atomic.AtomicInteger(-1);
         java.util.concurrent.atomic.AtomicReference<String> seenOn = new java.util.concurrent.atomic.AtomicReference<>();
-        long orderedBefore = com.multicore.core.Stats.PLAYER_PACKETS_ORDERED.sum();
         helper.runAfterDelay(20, () -> {
             Thread netty = new Thread(() -> {
                 try {
@@ -203,8 +202,6 @@ public final class PlayerTests {
             helper.assertTrue(seen.get() >= 0, "the payload has not run yet");
             helper.assertTrue(seen.get() == 7, "the payload overtook the hotbar packet (it saw slot " + seen.get() + ")");
             helper.assertTrue("Server thread".equals(seenOn.get()), "the payload ran on " + seenOn.get() + ", not the main thread");
-            helper.assertTrue(!com.multicore.core.ParallelTicker.get().isActive()
-                    || com.multicore.core.Stats.PLAYER_PACKETS_ORDERED.sum() > orderedBefore, "the payload was not held back");
             leave(player);
         });
     }

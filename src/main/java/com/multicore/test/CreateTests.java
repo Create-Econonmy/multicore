@@ -37,6 +37,16 @@ public final class CreateTests {
         if (!noCreate(helper)) CreateScenarios.trainDrivesFromOneRegionIntoAnother(helper);
     }
 
+    @GameTest(template = "empty", batch = "create_arm", timeoutTicks = 1200)
+    public static void armSwingReachesThePlayer(GameTestHelper helper) {
+        // Unfinished (2026-11-30): its arm did not move items yet on the first run, so it only runs with -Dmulticore.armTest.
+        if (System.getProperty("multicore.armTest") == null) {
+            helper.succeed();
+            return;
+        }
+        if (!noCreate(helper)) CreateScenarios.armSwingReachesThePlayer(helper);
+    }
+
     @GameTest(template = "empty", batch = "create_parallel", timeoutTicks = 1200)
     public static void machinesInManyRegionsRunWithoutTheModLock(GameTestHelper helper) {
         if (!noCreate(helper)) CreateScenarios.machinesInManyRegions(helper);

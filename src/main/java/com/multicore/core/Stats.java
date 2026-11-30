@@ -32,6 +32,8 @@ public final class Stats {
     public static final LongAdder PLAYER_PACKETS_MOVED = new LongAdder();
     /** Main-thread packets (mod payloads...) held back behind the same player's world-thread packets, to keep its order. */
     public static final LongAdder PLAYER_PACKETS_ORDERED = new LongAdder();
+    /** Block entity ticks the lag shield skipped (far from players, world overloaded). */
+    public static final LongAdder LAG_SHIELD_SKIPS = new LongAdder();
 
     /** Main-thread only. */
     static volatile long lastPhaseNanos;
