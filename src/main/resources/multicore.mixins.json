@@ -28,6 +28,7 @@
     "compat.sable.RapierPhysicsPipelineMixin",
     "compat.sable.SubLevelPhysicsSystemMixin",
     "compat.supplementaries.SharedStateLockCarrier",
+    "compat.tacz.SharedStateLockCarrier",
     "core.BlockableEventLoopAccessor",
     "core.ChunkMapAccessor",
     "core.BlockEntityTypeMixin",
