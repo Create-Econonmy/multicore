@@ -39,12 +39,21 @@ public final class CreateTests {
 
     @GameTest(template = "empty", batch = "create_arm", timeoutTicks = 1200)
     public static void armSwingReachesThePlayer(GameTestHelper helper) {
-        // Unfinished (2026-11-30): its arm did not move items yet on the first run, so it only runs with -Dmulticore.armTest.
+        // Only with -ParmTest (needs a pack with Create; passes 2026-11-30 with Create Lazy Tick too, so it is no regression check yet).
         if (System.getProperty("multicore.armTest") == null) {
             helper.succeed();
             return;
         }
-        if (!noCreate(helper)) CreateScenarios.armSwingReachesThePlayer(helper);
+        if (!noCreate(helper)) CreateScenarios.armSwingReachesThePlayer(helper, false);
+    }
+
+    @GameTest(template = "empty", batch = "create_arm_split", timeoutTicks = 1200)
+    public static void armSwingReachesThePlayerOnRegionThreads(GameTestHelper helper) {
+        if (System.getProperty("multicore.armTest") == null) {
+            helper.succeed();
+            return;
+        }
+        if (!noCreate(helper)) CreateScenarios.armSwingReachesThePlayer(helper, true);
     }
 
     @GameTest(template = "empty", batch = "create_parallel", timeoutTicks = 1200)

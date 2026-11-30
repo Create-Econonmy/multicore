@@ -55,7 +55,7 @@ public final class LagShield {
 
     public static void configure(boolean on, double target, int max, int radius, Collection<? extends String> globs) {
         enabled = on;
-        targetMs = Math.max(1, target);
+        targetMs = Math.max(0.001, target);
         maxSkip = Math.max(1, max);
         nearRadius = Math.max(0, radius);
         List<Pattern> list = new ArrayList<>();

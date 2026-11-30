@@ -114,16 +114,20 @@ final class CreateScenarios {
      * (phase MOVE_TO_INPUT or MOVE_TO_OUTPUT with MovementProgress under 0.5), or the arm jumps instead of swinging.
      * Records what the server sends the player for the arm (reported 2026-11-30: arms have no animation).
      */
-    static void armSwingReachesThePlayer(GameTestHelper helper) {
+    static void armSwingReachesThePlayer(GameTestHelper helper, boolean split) {
         ServerLevel level = helper.getLevel();
         BlockPos o = helper.absolutePos(BlockPos.ZERO);
         int x = o.getX() + 41000, y = 150, z = o.getZ() + 9000;
         force(level, x, z, true);
         for (int dx = -4; dx <= 4; dx++) for (int dz = -4; dz <= 4; dz++) level.setBlock(new BlockPos(x + dx, y - 1, z + dz), Blocks.STONE.defaultBlockState(), 3);
-        BlockPos motor = new BlockPos(x, y, z), armPos = motor.above(), in = new BlockPos(x + 2, y + 1, z), out = new BlockPos(x - 2, y + 1, z);
+        // The arm's base is a small cog: a cogwheel beside it, on a creative motor, turns it.
+        BlockPos armPos = new BlockPos(x, y + 1, z), cog = armPos.north(), motor = cog.below();
+        BlockPos in = new BlockPos(x + 2, y + 1, z), out = new BlockPos(x - 2, y + 1, z);
+        level.setBlock(armPos.below(), Blocks.STONE.defaultBlockState(), 3);
         level.setBlock(in.below(), Blocks.STONE.defaultBlockState(), 3);
         level.setBlock(out.below(), Blocks.STONE.defaultBlockState(), 3);
         level.setBlock(motor, with(block("create:creative_motor").defaultBlockState(), BlockStateProperties.FACING, Direction.UP), 3);
+        level.setBlock(cog, with(block("create:cogwheel").defaultBlockState(), BlockStateProperties.AXIS, Direction.Axis.Y), 3);
         level.setBlock(in, block("create:depot").defaultBlockState(), 3);
         level.setBlock(out, block("create:depot").defaultBlockState(), 3);
         level.setBlock(armPos, block("create:mechanical_arm").defaultBlockState(), 3);
@@ -138,7 +142,14 @@ final class CreateScenarios {
         armTag.put("InteractionPoints", points);
         arm.loadWithComponents(armTag, level.registryAccess());
 
-        net.minecraft.server.level.ServerPlayer player = PlayerTests.join(level, "mcrtarm", new BlockPos(x, y - 1, z + 3));
+        // Split: a crowd here and one far away, so the overworld's ticks run on region threads (as on a busy server).
+        List<Pig> pigs = new ArrayList<>();
+        if (split) {
+            force(level, x + 5000, z, true);
+            pigs.addAll(crowd(level, x, y, z + 6));
+            pigs.addAll(crowd(level, x + 5000, y, z));
+        }
+        net.minecraft.server.level.ServerPlayer player = PlayerTests.join(level, split ? "mcrtarms" : "mcrtarm", new BlockPos(x, y - 1, z + 3));
         java.util.Queue<CompoundTag> seen = new java.util.concurrent.ConcurrentLinkedQueue<>();
         AtomicInteger blockUpdates = new AtomicInteger();
         player.connection.getConnection().channel().pipeline().addFirst("multicore-test-capture", new io.netty.channel.ChannelOutboundHandlerAdapter() {
@@ -180,6 +191,12 @@ final class CreateScenarios {
             }
             helper.assertTrue(starts >= 6, "the player saw only " + starts + " arm swings start for " + moved.get()
                     + " items moved (" + seen.size() + " arm packets, " + blockUpdates.get() + " block updates): " + trace);
+            if (split) {
+                helper.assertTrue(RegionTicker.lastRegions(level.dimension().location().toString()) > 1,
+                        "the overworld was not split into regions: " + RegionTicker.lastSplits());
+                pigs.forEach(Entity::discard);
+                force(level, x + 5000, z, false);
+            }
             PlayerTests.leave(player);
             force(level, x, z, false);
         });
