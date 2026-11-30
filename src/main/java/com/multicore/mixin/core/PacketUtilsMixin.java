@@ -18,7 +18,7 @@ public abstract class PacketUtilsMixin {
             at = @At(value = "INVOKE", target = "Lnet/minecraft/util/thread/BlockableEventLoop;executeIfPossible(Ljava/lang/Runnable;)V"))
     private static void multicore$toDimensionThread(BlockableEventLoop<?> executor, Runnable task, Operation<Void> original,
                                                     @Local(argsOnly = true) Packet<?> packet, @Local(argsOnly = true) PacketListener processor) {
-        if (!PlayerThreads.queuePacket(packet, processor, task)) {
+        if (!PlayerThreads.queuePacket(packet, processor, task) && !PlayerThreads.queueAfterWorldPackets(processor, task)) {
             original.call(executor, task);
         }
     }

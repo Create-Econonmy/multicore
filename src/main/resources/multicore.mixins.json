@@ -51,6 +51,7 @@
     "core.ServerConnectionListenerMixin",
     "core.ServerChunkCacheMixin",
     "core.ServerLevelMixin",
+    "core.ServerPayloadContextMixin",
     "core.ServerPlayerMixin",
     "core.RegionEntityGetterMixin",
     "core.RegionEntityMixin",

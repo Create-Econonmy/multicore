@@ -30,6 +30,8 @@ public final class Stats {
     public static final LongAdder WORLD_PAUSES_SKIPPED = new LongAdder();
     public static final LongAdder PLAYER_TICKS_MOVED = new LongAdder();
     public static final LongAdder PLAYER_PACKETS_MOVED = new LongAdder();
+    /** Main-thread packets (mod payloads...) held back behind the same player's world-thread packets, to keep its order. */
+    public static final LongAdder PLAYER_PACKETS_ORDERED = new LongAdder();
 
     /** Main-thread only. */
     static volatile long lastPhaseNanos;

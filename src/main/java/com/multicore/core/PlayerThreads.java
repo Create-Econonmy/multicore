@@ -38,6 +38,11 @@ public final class PlayerThreads {
     /** Connections whose tick is owed to their dimension's next tick. */
     private static final Map<ServerLevel, Queue<Connection>> OWED = new ConcurrentHashMap<>();
     private static final Map<ServerLevel, Queue<Runnable>> PACKETS = new ConcurrentHashMap<>();
+    /**
+     * Per player: packets queued for its world thread and not run yet. While there are any, the player's next main-thread
+     * packets (mod payloads, chat...) queue behind them instead of overtaking them (see {@link #queueAfterWorldPackets}).
+     */
+    private static final Map<ServerGamePacketListenerImpl, java.util.concurrent.atomic.AtomicInteger> PENDING = new ConcurrentHashMap<>();
     private static final Set<Class<?>> LEVEL_PACKETS = Set.of(
             ServerboundMovePlayerPacket.Pos.class, ServerboundMovePlayerPacket.PosRot.class, ServerboundMovePlayerPacket.Rot.class,
             ServerboundMovePlayerPacket.StatusOnly.class, ServerboundMoveVehiclePacket.class, ServerboundAcceptTeleportationPacket.class,
@@ -152,8 +157,41 @@ public final class PlayerThreads {
             return false;
         }
         boolean menu = MENU_PACKETS.contains(packet.getClass());
-        PACKETS.computeIfAbsent(level, l -> new ConcurrentLinkedQueue<>()).add(new LevelPacket(game, handle, menu));
+        pending(game).incrementAndGet();
+        PACKETS.computeIfAbsent(level, l -> new ConcurrentLinkedQueue<>()).add(new LevelPacket(game, handle, menu, false));
         Stats.PLAYER_PACKETS_MOVED.increment();
+        return true;
+    }
+
+    private static java.util.concurrent.atomic.AtomicInteger pending(ServerGamePacketListenerImpl game) {
+        return PENDING.computeIfAbsent(game, g -> new java.util.concurrent.atomic.AtomicInteger());
+    }
+
+    private static void done(ServerGamePacketListenerImpl game) {
+        PENDING.computeIfPresent(game, (g, n) -> n.decrementAndGet() <= 0 ? null : n);
+    }
+
+    /**
+     * Netty thread: a packet of this player that runs on the main thread (a mod payload, chat...). If packets the player
+     * sent before it still wait for its world's thread, it must not overtake them: it is queued behind them and handed to
+     * the main thread once they have run. Returns false when nothing waits (the caller hands it to the main thread now).
+     * <p>
+     * Found 2026-11-30 (Create: Better Factory Gauge): closing the gauge's screen sends the container close packet, then
+     * the new amounts as a mod payload. The payload ran first on the main thread, the close ran on the world thread a tick
+     * later and saved the menu's old amounts over the new ones: the amounts never changed.
+     */
+    public static boolean queueAfterWorldPackets(Object listener, Runnable task) {
+        if (!(listener instanceof ServerGamePacketListenerImpl game)) {
+            return false;
+        }
+        java.util.concurrent.atomic.AtomicInteger waiting = PENDING.get(game);
+        if (waiting == null || waiting.get() <= 0) {
+            return false;
+        }
+        ServerLevel level = game.player.serverLevel();
+        waiting.incrementAndGet();
+        PACKETS.computeIfAbsent(level, l -> new ConcurrentLinkedQueue<>()).add(new LevelPacket(game, task, false, true));
+        Stats.PLAYER_PACKETS_ORDERED.increment();
         return true;
     }
 
@@ -170,6 +208,15 @@ public final class PlayerThreads {
                 PACKETS.computeIfAbsent(now, l -> new ConcurrentLinkedQueue<>()).add(p);
                 continue;
             }
+            if (task instanceof LevelPacket p && p.mainThread) {
+                done(p.game);
+                if (Thread.currentThread() instanceof LevelThread) {
+                    SerialQueue.defer("player packet after its world packets", p.handle);
+                } else {
+                    p.handle.run();
+                }
+                continue;
+            }
             WorldPause.beginItem();
             try {
                 task.run();
@@ -177,6 +224,7 @@ public final class PlayerThreads {
                 MultiCore.LOGGER.error("[MultiCore] A player packet failed on {}", Thread.currentThread().getName(), t);
             } finally {
                 WorldPause.endItem();
+                if (task instanceof LevelPacket p) done(p.game);
             }
         }
     }
@@ -184,12 +232,20 @@ public final class PlayerThreads {
     /** Main thread: nothing may stay queued for a level that is gone. */
     public static void forget(ServerLevel level) {
         Queue<Runnable> packets = PACKETS.remove(level);
-        if (packets != null) packets.forEach(Runnable::run);
+        if (packets != null) {
+            for (Runnable task : packets) {
+                try {
+                    task.run();
+                } finally {
+                    if (task instanceof LevelPacket p) done(p.game);
+                }
+            }
+        }
         Queue<Connection> owed = OWED.remove(level);
         if (owed != null) owed.forEach(PlayerThreads::tickConnection);
     }
 
-    private record LevelPacket(ServerGamePacketListenerImpl game, Runnable handle, boolean menu) implements Runnable {
+    private record LevelPacket(ServerGamePacketListenerImpl game, Runnable handle, boolean menu, boolean mainThread) implements Runnable {
         @Override
         public void run() {
             if (!this.menu) {

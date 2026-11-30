@@ -169,6 +169,46 @@ public final class PlayerTests {
         });
     }
 
+    /**
+     * A player's packets keep their order across threads: a world packet (hotbar slot 7, handled on the dimension thread)
+     * followed by a mod payload (handled on the main thread) must reach the server in that order. Before 0.4.3 the payload
+     * overtook it: Create: Better Factory Gauge's close packet saved the old amounts over the new ones (2026-11-30).
+     */
+    @GameTest(template = "empty", batch = "players_order", timeoutTicks = 300)
+    public static void modPayloadDoesNotOvertakeWorldPackets(GameTestHelper helper) {
+        ServerLevel level = helper.getLevel();
+        BlockPos at = new BlockPos(helper.absolutePos(BlockPos.ZERO).getX() + 6100, 120, helper.absolutePos(BlockPos.ZERO).getZ() - 6100);
+        ServerPlayer player = join(level, "mcrtorder", at);
+        player.getInventory().selected = 0;
+        java.util.concurrent.atomic.AtomicInteger seen = new java.util.concurrent.atomic.AtomicInteger(-1);
+        java.util.concurrent.atomic.AtomicReference<String> seenOn = new java.util.concurrent.atomic.AtomicReference<>();
+        long orderedBefore = com.multicore.core.Stats.PLAYER_PACKETS_ORDERED.sum();
+        helper.runAfterDelay(20, () -> {
+            Thread netty = new Thread(() -> {
+                try {
+                    new net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket(7).handle(player.connection);
+                } catch (net.minecraft.server.RunningOnDifferentThreadException expected) {
+                    // queued for the player's dimension, as from a real network thread
+                }
+                new net.neoforged.neoforge.network.handling.ServerPayloadContext(player.connection,
+                        net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(MultiCore.MOD_ID, "order_test"))
+                        .enqueueWork(() -> {
+                            seen.set(player.getInventory().selected);
+                            seenOn.set(Thread.currentThread().getName());
+                        });
+            }, "multicore-test-network");
+            netty.start();
+        });
+        helper.succeedWhen(() -> {
+            helper.assertTrue(seen.get() >= 0, "the payload has not run yet");
+            helper.assertTrue(seen.get() == 7, "the payload overtook the hotbar packet (it saw slot " + seen.get() + ")");
+            helper.assertTrue("Server thread".equals(seenOn.get()), "the payload ran on " + seenOn.get() + ", not the main thread");
+            helper.assertTrue(!com.multicore.core.ParallelTicker.get().isActive()
+                    || com.multicore.core.Stats.PLAYER_PACKETS_ORDERED.sum() > orderedBefore, "the payload was not held back");
+            leave(player);
+        });
+    }
+
     static void leave(ServerPlayer player) {
         ONLINE.remove(player);
         SPOT.remove(player.getUUID());
