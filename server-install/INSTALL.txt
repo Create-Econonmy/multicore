@@ -1,6 +1,6 @@
 MULTICORE SERVER 0.4.3 - SERVER INSTALL KIT  (mod id: multicore)
 ================================================================================
-0.4.3 copied into the live mods/ on 2026-12-02 16:09 (active from the next restart); 0.4.2 kept in
+0.4.3 LIVE since the restart at 2026-12-02 16:23 (20 TPS, ~16 ms/tick at first check); 0.4.2 kept in
 the server folder's multicore-versions/. To go back: swap the two jars and restart.
 
 WHAT IT DOES
