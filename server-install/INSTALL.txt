@@ -1,11 +1,26 @@
-MULTICORE SERVER 0.4.2 - SERVER INSTALL KIT  (mod id: multicore)
+MULTICORE SERVER 0.4.3 - SERVER INSTALL KIT  (mod id: multicore)
 ================================================================================
-NOT installed on the server. Everything here is staged only.
+0.4.2 is live (2026-12-02). 0.4.3 is staged in /home/ericstevens/ on the server, not installed yet.
 
 WHAT IT DOES
 Each dimension (South, Multiworld's shop/north/war/creative, hub, nether, end)
 ticks on CPU threads instead of one after another, and a busy world is split
 over as many region threads as it needs to keep 20 TPS.
+
+NEW IN 0.4.3:
+  - Factory gauge amounts not saving (Create: Better Factory Gauge): a player's mod packets (handled on the main
+    thread) no longer overtake the world packets the same player sent just before (handled on the world's thread).
+    The gauge's close packet used to run after the new amounts and save the old ones over them.
+  - Guns' ammo not updating (TaCZ): TaCZ's one server-wide list of changed shooter data now takes the mod lock;
+    changes made on several world threads at once were lost and never reached the player.
+  - Lag shield (new, on by default, config [lagShield]): when a world stays over 45 ms/tick, belts, chutes,
+    funnels, tunnels and Tom's Simple Storage blocks farther than 48 blocks from every player tick every 2nd..4th
+    tick; players and everything near them keep full speed. Logged as "[MultiCore] lag shield: ...", shown in
+    /multicore status. Turn off: lagShield.enabled = false.
+  Tested: 512 MB test servers only: light pack 52/52; TaCZ-only and Create + Create Lazy Tick packs pass the new
+  tests (each run had one known flaky test fail). Each fix has a regression test (the gauge one fails without the
+  fix). NOT tested: the full mod pack, a real client. The live mod list differs from the static-guard list only by
+  create-economy-server-fixes 1.5.3 (was 1.5.2).
 
 NEW IN 0.4.2:
   - Fixes the freeze of 2026-11-28: two threads running KubeJS scripts could deadlock between the mod lock and
@@ -79,7 +94,7 @@ Server-side only. Players do NOT need it, and it must NOT go in the modpack or
 the launcher's mirrorMods list.
 
 FILES
-  mods/multicore-0.4.2.jar        the mod
+  mods/multicore-0.4.3.jar        the mod
   config/multicore-common.toml    default config (created on first start anyway)
 
 TESTED WITH THE NEW MODS
@@ -90,7 +105,7 @@ TESTED WITH THE NEW MODS
   pickup) takes MultiCore's mod lock.
 
 INSTALL (server stopped; take a backup of the world first)
-1. Copy mods/multicore-0.4.2.jar into the server's mods/.
+1. Copy mods/multicore-0.4.3.jar into the server's mods/.
 2. Leave dimthread installed for the first start. While its gamerule
    dimthread_active is true (the default), MultiCore stands by and does
    nothing, so the first start is the same as today.
@@ -127,7 +142,7 @@ If MultiCore detects a threading error it logs it and switches itself to
 single-thread ticking for the rest of the session (fallbackToSerialOnError).
 
 REMOVING IT
-  Stop the server and delete mods/multicore-0.4.2.jar. It stores nothing in
+  Stop the server and delete mods/multicore-0.4.3.jar. It stores nothing in
   the world.
 
 ONCE IT HAS RUN WELL FOR A FEW DAYS
@@ -198,4 +213,5 @@ TEST NOTES (2026-11-15, local test server only)
     (NoClassDefFoundError dan200/computercraft/...), MultiCore on or off.
     Electronic Warfare was left out of the test.
 
-jar sha256 (multicore-0.4.2.jar): a92caed28bcc3117ca31554e152a465e851c88bba9fbeae8b2cff1f88250b4b8
+jar sha256 (multicore-0.4.3.jar): 0c7bcb3c733c2668cf17a3c3b60a3d7f7b2212b2f0669eea59a13960bfe3ee40
+jar sha256 (multicore-0.4.2.jar, previous): a92caed28bcc3117ca31554e152a465e851c88bba9fbeae8b2cff1f88250b4b8
